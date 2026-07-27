@@ -306,6 +306,9 @@ export default class UsageLimitsExtension extends Extension {
             notifyFn: (title, body) => {
                 Main.notify(title, body);
             },
+            notifyResetFn: (title, body) => {
+                Main.notify(title, body);
+            },
         });
 
         this._scheduler = createScheduler({

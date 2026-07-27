@@ -268,3 +268,109 @@ describe('threshold notifications', () => {
         expect(notifications).toHaveLength(0);
     });
 });
+
+describe('reset notifications', () => {
+    test('notifies reset when a depleted window resets to full', () => {
+        const resets = [];
+        const notifier = createThresholdNotifier({
+            notifyFn: () => {},
+            notifyResetFn: (title, body) => {
+                resets.push({title, body});
+            },
+        });
+
+        notifier.evaluate(createSummary());
+        notifier.evaluate(createSummary({
+            providers: {
+                claude: {
+                    data: {
+                        sessionRemainingPct: 3,
+                        weeklyRemainingPct: 75,
+                        sessionResetsAtIso: '2026-02-09T10:00:00.000Z',
+                        weeklyResetsAtIso: '2026-02-10T10:00:00.000Z',
+                    },
+                },
+                codex: {
+                    data: {
+                        sessionRemainingPct: 70,
+                        weeklyRemainingPct: 65,
+                        sessionResetsAtIso: '2026-02-09T11:00:00.000Z',
+                        weeklyResetsAtIso: '2026-02-10T11:00:00.000Z',
+                    },
+                },
+            },
+        }));
+        notifier.evaluate(createSummary({
+            providers: {
+                claude: {
+                    data: {
+                        sessionRemainingPct: 100,
+                        weeklyRemainingPct: 75,
+                        sessionResetsAtIso: '2026-02-09T15:00:00.000Z',
+                        weeklyResetsAtIso: '2026-02-10T10:00:00.000Z',
+                    },
+                },
+                codex: {
+                    data: {
+                        sessionRemainingPct: 70,
+                        weeklyRemainingPct: 65,
+                        sessionResetsAtIso: '2026-02-09T11:00:00.000Z',
+                        weeklyResetsAtIso: '2026-02-10T11:00:00.000Z',
+                    },
+                },
+            },
+        }));
+
+        expect(resets).toEqual([
+            {title: 'Claude session reset', body: 'Back to 100% available'},
+        ]);
+    });
+
+    test('does not notify reset when the window was not depleted', () => {
+        const resets = [];
+        const notifier = createThresholdNotifier({
+            notifyFn: () => {},
+            notifyResetFn: (title, body) => {
+                resets.push({title, body});
+            },
+        });
+
+        notifier.evaluate(createSummary());
+        notifier.evaluate(createSummary({
+            providers: {
+                claude: {
+                    data: {
+                        sessionRemainingPct: 100,
+                        weeklyRemainingPct: 75,
+                        sessionResetsAtIso: '2026-02-09T15:00:00.000Z',
+                        weeklyResetsAtIso: '2026-02-10T10:00:00.000Z',
+                    },
+                },
+                codex: {
+                    data: {
+                        sessionRemainingPct: 70,
+                        weeklyRemainingPct: 65,
+                        sessionResetsAtIso: '2026-02-09T11:00:00.000Z',
+                        weeklyResetsAtIso: '2026-02-10T11:00:00.000Z',
+                    },
+                },
+            },
+        }));
+
+        expect(resets).toHaveLength(0);
+    });
+
+    test('does not notify reset on the first observation', () => {
+        const resets = [];
+        const notifier = createThresholdNotifier({
+            notifyFn: () => {},
+            notifyResetFn: (title, body) => {
+                resets.push({title, body});
+            },
+        });
+
+        notifier.evaluate(createSummary());
+
+        expect(resets).toHaveLength(0);
+    });
+});
