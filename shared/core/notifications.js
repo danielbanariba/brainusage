@@ -48,6 +48,9 @@ export function createThresholdNotifier(options = {}) {
     const notifyFn = typeof options.notifyFn === 'function'
         ? options.notifyFn
         : () => {};
+    const notifyResetFn = typeof options.notifyResetFn === 'function'
+        ? options.notifyResetFn
+        : () => {};
     const state = new Map();
 
     function evaluate(summary) {
@@ -68,6 +71,19 @@ export function createThresholdNotifier(options = {}) {
                 const windowState = state.get(windowStateKey) ?? createWindowState(resetsAtIso);
 
                 if (windowState.resetPeriod !== resetsAtIso) {
+                    const previousPeriod = windowState.resetPeriod;
+                    const hadPriorPeriod = typeof previousPeriod === 'string' && previousPeriod.length > 0;
+                    const wasDepleted = Number.isFinite(windowState.previousRemainingPct)
+                        && windowState.previousRemainingPct < thresholdPct;
+                    const recovered = remainingPct >= thresholdPct;
+
+                    if (hadPriorPeriod && resetsAtIso && wasDepleted && recovered) {
+                        const title = `${provider.label} ${windowDef.key} reset`;
+                        const body = `Back to ${Math.round(remainingPct)}% available`;
+
+                        notifyResetFn(title, body);
+                    }
+
                     windowState.resetPeriod = resetsAtIso;
                     windowState.hasNotifiedBelowThreshold = false;
                 }
