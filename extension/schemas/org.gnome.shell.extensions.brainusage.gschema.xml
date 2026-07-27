@@ -9,5 +9,22 @@
         Options: min, claude-session, claude-weekly, codex-session, codex-weekly
       </description>
     </key>
+    <key name="ntfy-topic" type="s">
+      <default>''</default>
+      <summary>ntfy topic for phone notifications</summary>
+      <description>
+        If set, reset notifications are also published to this ntfy topic
+        (HTTP POST to &lt;ntfy-server&gt;/&lt;ntfy-topic&gt;). Leave empty to
+        disable phone push.
+      </description>
+    </key>
+    <key name="ntfy-server" type="s">
+      <default>'https://ntfy.sh'</default>
+      <summary>ntfy server base URL</summary>
+      <description>
+        Base URL of the ntfy server used for phone notifications. Defaults to
+        the public https://ntfy.sh service.
+      </description>
+    </key>
   </schema>
 </schemalist>

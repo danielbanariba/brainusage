@@ -10,6 +10,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {createScheduler, DEFAULT_POLL_INTERVAL_MS} from './lib/core/scheduler.js';
 import {createThresholdNotifier} from './lib/core/notifications.js';
+import {createNtfyPublisher} from './lib/core/ntfy.js';
 import {createClaudeProvider} from './lib/providers/claude.js';
 import {createCodexProvider} from './lib/providers/codex.js';
 import {readTextFile} from './lib/runtime/fs.js';
@@ -293,6 +294,13 @@ export default class UsageLimitsExtension extends Extension {
         this._fetchRuntime = createFetch();
         const fetchImpl = this._fetchRuntime.fetch;
         const fileReader = readTextFile;
+        this._settings = this.getSettings();
+
+        const ntfyPublisher = createNtfyPublisher({
+            server: this._settings.get_string('ntfy-server'),
+            topic: this._settings.get_string('ntfy-topic'),
+            postFn: (url, options) => fetchImpl(url, options).catch(() => {}),
+        });
 
         const claude = createClaudeProvider({
             fetch: fetchImpl,
@@ -308,6 +316,7 @@ export default class UsageLimitsExtension extends Extension {
             },
             notifyResetFn: (title, body) => {
                 Main.notify(title, body);
+                ntfyPublisher.publish(title, body);
             },
         });
 
@@ -319,7 +328,6 @@ export default class UsageLimitsExtension extends Extension {
             },
         });
 
-        this._settings = this.getSettings();
         this._indicator = new UsageIndicator(this._scheduler, this._settings);
         Main.panel.addToStatusArea(this.uuid, this._indicator);
         this._scheduler.start();
