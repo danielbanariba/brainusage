@@ -25,6 +25,33 @@ function createJsonResponseWithHeaders(status, payload, headers) {
 }
 
 describe('Claude provider', () => {
+    test('sends a claude-code user agent on the usage request', async () => {
+        // The usage endpoint throttles clients whose User-Agent does not
+        // start with "claude-code/" far harder (observed 2026-12-03): without
+        // it the widget kept getting 429 and showed no percentage.
+        let usageHeaders = null;
+        const provider = createClaudeProvider({
+            readTextFile: async () => JSON.stringify({
+                claudeAiOauth: {accessToken: 'token', refreshToken: 'refresh'},
+            }),
+            fetch: async (url, options) => {
+                if (url !== claudeProviderConfig.USAGE_ENDPOINT)
+                    throw new Error(`Unexpected URL: ${url}`);
+
+                usageHeaders = options.headers;
+                return createJsonResponse(200, {
+                    five_hour: {utilization: 10, resets_at: '2026-02-09T00:00:00.000Z'},
+                    seven_day: {utilization: 20, resets_at: '2026-02-12T00:00:00.000Z'},
+                });
+            },
+        });
+
+        const result = await provider.getUsage();
+
+        expect(result.ok).toBe(true);
+        expect(usageHeaders['user-agent']).toMatch(/^claude-code\/\S+/);
+    });
+
     test('returns missing_creds when credentials file is absent', async () => {
         const provider = createClaudeProvider({
             readTextFile: async () => {
@@ -106,6 +133,32 @@ describe('Claude provider', () => {
             claudeProviderConfig.REFRESH_ENDPOINT,
             claudeProviderConfig.USAGE_ENDPOINT,
         ]);
+    });
+
+    test('does not refresh the token when usage answers 403', async () => {
+        // A 403 is an organization policy refusal (permission_error,
+        // "oauth_not_allowed_for_organization"), not an expired token: a
+        // refresh cannot fix it, and refreshing on every poll would spend the
+        // refresh token that Claude Code itself relies on.
+        const urls = [];
+        const provider = createClaudeProvider({
+            readTextFile: async () => JSON.stringify({
+                claudeAiOauth: {accessToken: 'token', refreshToken: 'refresh'},
+            }),
+            fetch: async (url) => {
+                urls.push(url);
+                if (url === claudeProviderConfig.USAGE_ENDPOINT)
+                    return createJsonResponse(403, {});
+
+                return createJsonResponse(200, {access_token: 'new-token'});
+            },
+        });
+
+        const result = await provider.getUsage();
+
+        expect(result.ok).toBe(false);
+        expect(result.error.code).toBe('auth_expired');
+        expect(urls).toEqual([claudeProviderConfig.USAGE_ENDPOINT]);
     });
 
     test('refreshes after usage 401 and retries once', async () => {

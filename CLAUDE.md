@@ -98,3 +98,8 @@ Tests use `bun:test` (describe/test/expect). Tests mock fetch and readTextFile v
 - Codex: `~/.codex/auth.json` → `tokens.{access_token, refresh_token, account_id}`
 
 Both providers support multiple field naming conventions (camelCase and snake_case).
+
+## Commits and pull requests
+
+- Commit messages follow `templates/commit-template.en.git.txt`: Gitmoji + Conventional Commits, in English.
+- Pull request bodies follow `.github/pull_request_template.md`.

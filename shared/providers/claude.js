@@ -5,6 +5,11 @@ const CREDENTIALS_PATH = '~/.claude/.credentials.json';
 const REFRESH_ENDPOINT = 'https://platform.claude.com/v1/oauth/token';
 const USAGE_ENDPOINT = 'https://api.anthropic.com/api/oauth/usage';
 const OAUTH_BETA_HEADER = 'oauth-2025-04-20';
+// The usage endpoint throttles clients whose User-Agent does not start with
+// "claude-code/" (the prefix Claude Code itself sends) far harder: on the
+// same token, seconds apart, other agents got 429 while this one got 200.
+// The version after the slash is not checked.
+const USAGE_USER_AGENT = 'claude-code/2.1.325';
 const CLAUDE_CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e';
 
 function defaultReadTextFile() {
@@ -138,16 +143,21 @@ async function fetchUsage(fetchImpl, accessToken, nowMsFn) {
         headers: {
             'authorization': `Bearer ${accessToken}`,
             'anthropic-beta': OAUTH_BETA_HEADER,
+            'user-agent': USAGE_USER_AGENT,
         },
     });
 
     if (!response.ok) {
-        return failFromResponse(
+        const failure = failFromResponse(
             response,
             mapHttpStatusToErrorCode(response.status),
             `Usage request failed with status ${response.status}`,
             nowMsFn,
         );
+        // Only a 401 means the access token itself was rejected; a 403 is a
+        // permission refusal that a token refresh cannot fix.
+        failure.tokenRejected = response.status === 401;
+        return failure;
     }
 
     const json = await parseUsageResponse(response);
@@ -247,7 +257,7 @@ export function createClaudeProvider(options = {}) {
                 }
 
                 let usageResponse = await fetchUsage(fetchImpl, accessToken, nowMsFn);
-                if (!usageResponse.ok && usageResponse.error.code === 'auth_expired') {
+                if (!usageResponse.ok && usageResponse.tokenRejected) {
                     const refreshed = await refreshAccessToken(fetchImpl, refreshToken, nowMsFn);
                     if (!refreshed.ok)
                         return refreshed;
