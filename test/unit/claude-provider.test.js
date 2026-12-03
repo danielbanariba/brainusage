@@ -25,6 +25,33 @@ function createJsonResponseWithHeaders(status, payload, headers) {
 }
 
 describe('Claude provider', () => {
+    test('sends a claude-code user agent on the usage request', async () => {
+        // The usage endpoint throttles clients whose User-Agent does not
+        // start with "claude-code/" far harder (observed 2026-12-03): without
+        // it the widget kept getting 429 and showed no percentage.
+        let usageHeaders = null;
+        const provider = createClaudeProvider({
+            readTextFile: async () => JSON.stringify({
+                claudeAiOauth: {accessToken: 'token', refreshToken: 'refresh'},
+            }),
+            fetch: async (url, options) => {
+                if (url !== claudeProviderConfig.USAGE_ENDPOINT)
+                    throw new Error(`Unexpected URL: ${url}`);
+
+                usageHeaders = options.headers;
+                return createJsonResponse(200, {
+                    five_hour: {utilization: 10, resets_at: '2026-02-09T00:00:00.000Z'},
+                    seven_day: {utilization: 20, resets_at: '2026-02-12T00:00:00.000Z'},
+                });
+            },
+        });
+
+        const result = await provider.getUsage();
+
+        expect(result.ok).toBe(true);
+        expect(usageHeaders['user-agent']).toMatch(/^claude-code\/\S+/);
+    });
+
     test('returns missing_creds when credentials file is absent', async () => {
         const provider = createClaudeProvider({
             readTextFile: async () => {
