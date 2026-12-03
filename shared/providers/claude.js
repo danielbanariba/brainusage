@@ -148,12 +148,16 @@ async function fetchUsage(fetchImpl, accessToken, nowMsFn) {
     });
 
     if (!response.ok) {
-        return failFromResponse(
+        const failure = failFromResponse(
             response,
             mapHttpStatusToErrorCode(response.status),
             `Usage request failed with status ${response.status}`,
             nowMsFn,
         );
+        // Only a 401 means the access token itself was rejected; a 403 is a
+        // permission refusal that a token refresh cannot fix.
+        failure.tokenRejected = response.status === 401;
+        return failure;
     }
 
     const json = await parseUsageResponse(response);
@@ -253,7 +257,7 @@ export function createClaudeProvider(options = {}) {
                 }
 
                 let usageResponse = await fetchUsage(fetchImpl, accessToken, nowMsFn);
-                if (!usageResponse.ok && usageResponse.error.code === 'auth_expired') {
+                if (!usageResponse.ok && usageResponse.tokenRejected) {
                     const refreshed = await refreshAccessToken(fetchImpl, refreshToken, nowMsFn);
                     if (!refreshed.ok)
                         return refreshed;

@@ -135,6 +135,32 @@ describe('Claude provider', () => {
         ]);
     });
 
+    test('does not refresh the token when usage answers 403', async () => {
+        // A 403 is an organization policy refusal (permission_error,
+        // "oauth_not_allowed_for_organization"), not an expired token: a
+        // refresh cannot fix it, and refreshing on every poll would spend the
+        // refresh token that Claude Code itself relies on.
+        const urls = [];
+        const provider = createClaudeProvider({
+            readTextFile: async () => JSON.stringify({
+                claudeAiOauth: {accessToken: 'token', refreshToken: 'refresh'},
+            }),
+            fetch: async (url) => {
+                urls.push(url);
+                if (url === claudeProviderConfig.USAGE_ENDPOINT)
+                    return createJsonResponse(403, {});
+
+                return createJsonResponse(200, {access_token: 'new-token'});
+            },
+        });
+
+        const result = await provider.getUsage();
+
+        expect(result.ok).toBe(false);
+        expect(result.error.code).toBe('auth_expired');
+        expect(urls).toEqual([claudeProviderConfig.USAGE_ENDPOINT]);
+    });
+
     test('refreshes after usage 401 and retries once', async () => {
         let usageCallCount = 0;
 
